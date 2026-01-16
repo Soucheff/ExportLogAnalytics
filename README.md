@@ -1,6 +1,6 @@
 # SigninLogs Exporter
 
-Export SigninLogs from Azure Log Analytics for the last one year using service principal authentication.
+Export SigninLogs from Azure Log Analytics hour by hour using service principal authentication. Data is exported in JSON format only.
 
 ## Prerequisites
 
@@ -37,14 +37,17 @@ pip install -r requirements.txt
 
 ### 4. Configure Environment Variables
 
-Copy `.env.example` to `.env` and fill in your values:
+Create a `.env` file in the project root with your credentials:
 
 ```bash
 AZURE_TENANT_ID=your-tenant-id
 AZURE_CLIENT_ID=your-client-id
 AZURE_CLIENT_SECRET=your-client-secret
 LOG_ANALYTICS_WORKSPACE_ID=your-workspace-id
+DAYS_TO_EXPORT=365  # Optional, defaults to 365
 ```
+
+**Note**: The `.env` file is ignored by git to protect your credentials.
 
 ## Usage
 
@@ -56,9 +59,24 @@ python export_signin_logs.py
 
 ### Output:
 
-The script creates two files:
-- `signin_logs_YYYYMMDD_YYYYMMDD.csv` - CSV format for easy viewing
-- `signin_logs_YYYYMMDD_YYYYMMDD.json` - JSON format preserving complex fields
+The script exports data hour by hour into separate JSON files:
+- Individual files: `signin_logs_YYYYMMDD_HHMM.json` (one per hour)
+- Saved to: `signin_logs_export/` directory
+
+### Progress Display:
+
+The script shows progress with compact indicators:
+- `✓N` - Successfully exported N records
+- `✓0` - No records for that hour
+- `⚠N` - Partial results with N records
+- `✗` - Failed to query
+- `✗E` - Error during query
+
+Example output:
+```
+[2025-01-15]
+00:00 ✓125 01:00 ✓87 02:00 ✓0 03:00 ✓45 ...
+```
 
 ## Permissions Required
 
@@ -69,23 +87,50 @@ The service principal needs:
 ## Data Retrieved
 
 The script exports the following fields from SigninLogs:
-- TimeGenerated
-- UserPrincipalName
-- UserId
-- AppDisplayName
-- AppId
-- IPAddress
-- ClientAppUsed
-- ConditionalAccessStatus
-- Status
-- Location
+### Adjust Time Range
+
+Set `DAYS_TO_EXPORT` in your `.env` file:
+```bash
+DAYS_TO_EXPORT=30  # Export last 30 days instead of 365
+```
+
+### Modify Query
+
+Edit the `query` variable in `export_signin_logs.py` to:
+- Add/remove fields
+- Apply filters (e.g., specific users, apps, or IP ranges)
+- Add aggregations
+
+Example filter:
+```kql
+SigninLogs
+| where UserPrincipalName contains "user@domain.com"
+| project TimeGenerated, UserPrincipalName, AppDisplayName, Status
+```
+
+## Performance Notes
+
+- The script processes **one hour at a time** to avoid timeouts with large datasets
+- For 365 days: ~8,760 API calls (one per hour)
+- Each hourly file is saved independently
+- Failed hours are tracked and reported in the summary
+
+## Troubleshooting
+
+### Authentication Error
+- Verify service principal credentials in `.env`
 - DeviceDetail
 - RiskDetail
-- RiskLevelAggregated
-- RiskLevelDuringSignIn
-- RiskState
+- Review Azure AD sign-in logs are being sent to the workspace
 
-## Customization
+### Query Timeout or Errors
+- Time range is already split by hour to minimize timeouts
+- Check network connectivity to Azure
+- Verify Log Analytics workspace is accessible
+
+### "Datetime with no tzinfo" Warning
+- This has been fixed in the latest version
+- Update your script if you see this warning
 
 Edit the `query` variable in `export_signin_logs.py` to:
 - Add/remove fields
